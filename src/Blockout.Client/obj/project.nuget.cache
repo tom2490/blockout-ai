@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "L4AbYp0qJBE=",
+  "dgSpecHash": "59OUoD8eYSs=",
   "success": true,
-  "projectFilePath": "/Users/tomekkutyla/Documents/Git/Blockout/Blockout.Client/Blockout.Client.csproj",
+  "projectFilePath": "/Users/tomekkutyla/Documents/Git/blockout-ai/src/Blockout.Client/Blockout.Client.csproj",
   "expectedPackageFiles": [],
   "logs": []
 }

@@ -13,11 +13,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "/Users/tomekkutyla/Documents/Git/Blockout/Blockout.Client/Blockout.Client.csproj",
+      "projectUniqueName": "/Users/tomekkutyla/Documents/Git/blockout-ai/src/Blockout.Client/Blockout.Client.csproj",
       "projectName": "Blockout.Client",
-      "projectPath": "/Users/tomekkutyla/Documents/Git/Blockout/Blockout.Client/Blockout.Client.csproj",
+      "projectPath": "/Users/tomekkutyla/Documents/Git/blockout-ai/src/Blockout.Client/Blockout.Client.csproj",
       "packagesPath": "/Users/tomekkutyla/.nuget/packages/",
-      "outputPath": "/Users/tomekkutyla/Documents/Git/Blockout/Blockout.Client/obj/",
+      "outputPath": "/Users/tomekkutyla/Documents/Git/blockout-ai/src/Blockout.Client/obj/",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "/Users/tomekkutyla/.nuget/NuGet/NuGet.Config"

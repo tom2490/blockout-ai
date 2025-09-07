@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Blockout.Client")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1fb667caaf69629329ae888c4e417551d463bf9d")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+610a9fda165c130f55e9cefa457136ef1bde3789")]
 [assembly: System.Reflection.AssemblyProductAttribute("Blockout.Client")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Blockout.Client")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
