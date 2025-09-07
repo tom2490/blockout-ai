@@ -1,0 +1,118 @@
+@page "/game"
+@using Blockout.Shared
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@implements IDisposable
+
+<h3>Blockout MVP - Local Only</h3>
+<p>Score: @Score</p>
+<canvas id="renderCanvas" width="600" height="600"></canvas>
+
+@code {
+    private GameGrid game = new();
+    private Block currentBlock = new();
+    private int Score = 0;
+    private Random rng = new();
+
+    [Inject] IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("blockout.createScene");
+            await JS.InvokeVoidAsync("addEventListener", "keydown", DotNetObjectReference.Create(this));
+            NewBlock();
+            await Update3D();
+        }
+    }
+
+    [JSInvokable("HandleKey")]
+    public async Task HandleKey(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown": MoveDown(); break;
+            case "x": currentBlock.RotateX(); break;
+            case "y": currentBlock.RotateY(); break;
+            case "z": currentBlock.RotateZ(); break;
+        }
+        await Update3D();
+    }
+
+    private void MoveDown()
+    {
+        var moved = currentBlock.Cells.Select(c => new BlockCell {
+            X = c.X, Y = c.Y + 1, Z = c.Z
+        }).ToList();
+
+        if (moved.All(c => c.Y < game.Height && game.Grid[c.X + 2, c.Y, c.Z + 2] == 0))
+        {
+            currentBlock.Cells = moved;
+        }
+        else
+        {
+            foreach (var c in currentBlock.Cells)
+            {
+                game.Grid[c.X + 2, c.Y, c.Z + 2] = 1;
+            }
+            CheckForCompleteLayers();
+            NewBlock();
+        }
+    }
+
+    private void NewBlock()
+    {
+        var shapes = new List<List<BlockCell>> {
+            new() { new(){X=0,Y=0,Z=0}, new(){X=1,Y=0,Z=0}, new(){X=0,Y=1,Z=0}, new(){X=0,Y=0,Z=1} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=1,Y=0,Z=0}, new(){X=1,Y=1,Z=0}, new(){X=2,Y=0,Z=0} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=0,Y=1,Z=0}, new(){X=0,Y=2,Z=0}, new(){X=0,Y=0,Z=1} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=1,Y=0,Z=0}, new(){X=0,Y=0,Z=1}, new(){X=1,Y=1,Z=0} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=0,Y=1,Z=0}, new(){X=1,Y=1,Z=0}, new(){X=1,Y=0,Z=1} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=0,Y=0,Z=1}, new(){X=1,Y=0,Z=1}, new(){X=1,Y=1,Z=1} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=0,Y=1,Z=0}, new(){X=1,Y=1,Z=0}, new(){X=1,Y=1,Z=1} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=1,Y=0,Z=0}, new(){X=2,Y=0,Z=0}, new(){X=1,Y=1,Z=0} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=0,Y=0,Z=1}, new(){X=0,Y=1,Z=1}, new(){X=1,Y=1,Z=1} },
+            new() { new(){X=0,Y=0,Z=0}, new(){X=1,Y=0,Z=0}, new(){X=1,Y=0,Z=1}, new(){X=1,Y=1,Z=1} }
+        };
+        var index = rng.Next(shapes.Count);
+        currentBlock = new Block { Cells = shapes[index] };
+    }
+
+    private void CheckForCompleteLayers()
+    {
+        for (int y = 0; y < game.Height; y++)
+        {
+            if (game.IsLayerFull(y))
+            {
+                game.ClearLayer(y);
+                Score += 10;
+            }
+        }
+    }
+
+    private async Task Update3D()
+    {
+        var width = game.Width;
+        var height = game.Height;
+        var depth = game.Depth;
+        var view = new int[width, height, depth];
+        Array.Copy(game.Grid, view, game.Grid.Length);
+
+        foreach (var c in currentBlock.Cells)
+        {
+            int gx = c.X + 2, gz = c.Z + 2;
+            if (gx >= 0 && gx < width && c.Y >= 0 && c.Y < height && gz >= 0 && gz < depth)
+            {
+                view[gx, c.Y, gz] = 2;
+            }
+        }
+
+        await JS.InvokeVoidAsync("blockout.updateBlocks", view, width, height, depth);
+    }
+
+    public void Dispose()
+    {
+        _ = JS.InvokeVoidAsync("removeEventListener", "keydown", DotNetObjectReference.Create(this));
+    }
+}

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <Content Include="..\.dockerignore">
+        <Link>.dockerignore</Link>
+      </Content>
+      <Content Include="Components\Pages\Game\FlatArrayGenerator.cs" />
+      <Content Include="Components\Pages\Game\GameEngine.cs" />
+      <Content Include="Components\Pages\Game\GameStateManager.cs" />
+      <Content Include="Shared\Shape.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_ContentIncludedByDefault Remove="Game\Game.razor" />
+    </ItemGroup>
+
+</Project>

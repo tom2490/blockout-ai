@@ -1,0 +1,756 @@
+
+@page "/"
+@rendermode InteractiveServer
+@using Blockout.Client.Components.Pages.Game
+@using Blockout.Client.Shared
+@inject IJSRuntime JS
+
+<div class="game-container">
+    <div class="game-header">
+        <h1>Blockout 3D</h1>
+        <div class="score">Score: @_state.Score</div>
+        <div class="buttons">
+            <button @onclick="RestartGame" class="restart-btn">↻ Restart</button>
+            <button @onclick="ToggleFullscreen" @onblur="() => {}" class="fullscreen-btn">⛶ Fullscreen</button>
+            <button @onclick="ToggleSound" class="sound-btn">@(_soundEnabled ? "🔊" : "🔇") Sound</button>
+        </div>
+    </div>
+    
+    <div class="game-content">
+        <div class="controls-panel">
+            <h3>Controls</h3>
+            <div class="control-group">
+                <h4>Movement</h4>
+                <div class="control-item">← → : Left/Right</div>
+                <div class="control-item">↑ ↓ : Forward/Back</div>
+                <div class="control-item">Space : Drop</div>
+                <div class="control-item">R : Restart</div>
+            </div>
+            <div class="control-group">
+                <h4>Rotation</h4>
+                <div class="control-item">Q : Rotate Y-axis</div>
+                <div class="control-item">W : Rotate X-axis</div>
+                <div class="control-item">E : Rotate Z-axis</div>
+            </div>
+            @if (!_state.IsRunning && _state.Score > 0)
+            {
+                <div class="game-over">
+                    <h4>Game Over!</h4>
+                    <div class="final-score">Final Score: @_state.Score</div>
+                </div>
+            }
+        </div>
+        
+        <div class="canvas-container">
+            <canvas id="renderCanvas" width="1200" height="800" tabindex="0"></canvas>
+            
+            <!-- Level Progress Bar -->
+            <div class="level-progress-container">
+                <div class="level-progress-label">Level Progress</div>
+                <div class="level-progress-bar">
+                    @{
+                        var highestLevel = GetHighestReachedLevel();
+                    }
+                    @for (int level = 0; level < GameState.Depth; level++)
+                    {
+                        var isReached = level <= highestLevel;
+                        var levelColor = GetLevelColorHex(level);
+                        <div class="level-segment @(isReached ? "reached" : "unreached")" 
+                             style="background-color: @(isReached ? levelColor : "#333333");"
+                             title="Level @(level + 1) @(isReached ? "(Reached)" : "(Not reached)")">
+                        </div>
+                    }
+                </div>
+                <div class="level-progress-info">
+                    @{
+                        var currentHighest = GetHighestReachedLevel();
+                        var displayLevel = currentHighest >= 0 ? currentHighest + 1 : 1;
+                    }
+                    <span>@(currentHighest >= 0 ? $"Height: {displayLevel} of {GameState.Depth}" : "No blocks placed yet")</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="next-block-panel">
+            <h3>Next Block</h3>
+            <div class="next-block-preview">
+                <canvas id="previewCanvas" width="150" height="150"></canvas>
+            </div>
+            <div class="game-info">
+                <div class="info-item">
+                    <strong>Level:</strong> @((_state.Score / 1000) + 1)
+                </div>
+                <div class="info-item">
+                    <strong>Lines:</strong> @_state.LinesCleared
+                </div>
+                <div class="info-item">
+                    <strong>Blocks:</strong> @_state.BlocksPlaced
+                </div>
+                <div class="info-item">
+                    <strong>Height:</strong> @(GetHighestReachedLevel() + 1)
+                </div>
+                <div class="info-item">
+                    <strong>Sound:</strong> @(_soundEnabled ? "On" : "Off")
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="~/js/blockout_sound_manager.js"></script>
+
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background-color: #1a1a1a;
+    }
+
+    .game-container {
+        margin: 0;
+        padding: 10px;
+        background-color: #1a1a1a;
+        color: white;
+        font-family: 'Courier New', monospace;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+    }
+
+    .game-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        z-index: 1000;
+    }
+
+    .game-header h1 {
+        margin: 0;
+        color: #00ff88;
+    }
+
+    .score {
+        font-size: 1.2em;
+        color: #ffaa00;
+    }
+
+    .buttons {
+        display: flex;
+        gap: 10px;
+    }
+
+    .restart-btn, .fullscreen-btn, .sound-btn {
+        background: #333;
+        color: white;
+        border: 1px solid #666;
+        padding: 8px 16px;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .restart-btn:hover, .fullscreen-btn:hover, .sound-btn:hover {
+        background: #555;
+    }
+
+    .sound-btn {
+        min-width: 80px;
+    }
+
+    .game-content {
+        display: flex;
+        gap: 20px;
+        flex: 1;
+        overflow: hidden;
+        min-height: 0;
+    }
+
+    .controls-panel, .next-block-panel {
+        width: 200px;
+        min-width: 200px;
+        max-width: 200px;
+        background-color: #2a2a2a;
+        border: 1px solid #444;
+        padding: 15px;
+        border-radius: 5px;
+        flex-shrink: 0;
+        box-sizing: border-box;
+    }
+
+    /* Canvas container takes the remaining space */
+    .canvas-container {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        position: relative;
+    }
+
+    .controls-panel h3, .next-block-panel h3 {
+        margin: 0 0 15px 0;
+        color: #00ff88;
+        text-align: center;
+    }
+
+    .control-group {
+        margin-bottom: 20px;
+    }
+
+    .control-group h4 {
+        margin: 0 0 8px 0;
+        color: #ffaa00;
+        font-size: 0.9em;
+    }
+
+    .control-item {
+        font-size: 0.85em;
+        margin-bottom: 4px;
+        color: #ccc;
+    }
+
+    .game-over {
+        background-color: #441111;
+        border: 1px solid #ff4444;
+        padding: 10px;
+        border-radius: 3px;
+        text-align: center;
+    }
+
+    .game-over h4 {
+        margin: 0 0 5px 0;
+        color: #ff4444;
+    }
+
+    .final-score {
+        color: #ffaa00;
+        font-weight: bold;
+    }
+
+    .next-block-preview {
+        background-color: #0a0a0a;
+        border: 1px solid #333;
+        margin-bottom: 15px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 150px;
+        width: 150px;
+    }
+
+    .game-info {
+        font-size: 0.85em;
+    }
+
+    .info-item {
+        margin-bottom: 8px;
+        color: #ccc;
+    }
+
+    .info-item strong {
+        color: #ffaa00;
+    }
+
+    #renderCanvas {
+        background-color: #0a0a0a;
+        border: 2px solid #333;
+        max-width: 100%;
+        max-height: 100%;
+        display: block;
+        outline: none;
+        flex: 1;
+    }
+
+    #previewCanvas {
+        background-color: #0a0a0a;
+        border: none;
+        display: block;
+    }
+
+    /* Level Progress Bar Styles */
+    .level-progress-container {
+        width: 100%;
+        max-width: 600px;
+        margin-top: 15px;
+        padding: 10px;
+        background-color: #2a2a2a;
+        border: 1px solid #444;
+        border-radius: 5px;
+    }
+
+    .level-progress-label {
+        text-align: center;
+        color: #00ff88;
+        font-size: 0.9em;
+        margin-bottom: 8px;
+        font-weight: bold;
+    }
+
+    .level-progress-bar {
+        display: flex;
+        height: 20px;
+        border: 1px solid #555;
+        border-radius: 3px;
+        overflow: hidden;
+        margin-bottom: 8px;
+    }
+
+    .level-segment {
+        flex: 1;
+        border-right: 1px solid #222;
+        transition: background-color 0.3s ease;
+        position: relative;
+    }
+
+    .level-segment:last-child {
+        border-right: none;
+    }
+
+    .level-segment.reached {
+        opacity: 1;
+    }
+
+    .level-segment.unreached {
+        opacity: 0.3;
+        background-color: #333333 !important;
+    }
+
+    .level-segment:hover::after {
+        content: attr(title);
+        position: absolute;
+        bottom: 25px;
+        left: 50%;
+        transform: translateX(-50%);
+        background-color: #000;
+        color: white;
+        padding: 4px 8px;
+        border-radius: 3px;
+        font-size: 0.8em;
+        white-space: nowrap;
+        z-index: 1000;
+        border: 1px solid #555;
+    }
+
+    .level-progress-info {
+        text-align: center;
+        color: #ffaa00;
+        font-size: 0.8em;
+    }
+
+    /* Hide level progress bar in fullscreen to save space */
+    html:fullscreen .level-progress-container,
+    html:-webkit-full-screen .level-progress-container,
+    html:-moz-full-screen .level-progress-container,
+    html:-ms-fullscreen .level-progress-container,
+    body:fullscreen .level-progress-container,
+    body:-webkit-full-screen .level-progress-container,
+    body:-moz-full-screen .level-progress-container,
+    body:-ms-fullscreen .level-progress-container {
+        display: none;
+    }
+</style>
+
+@code {
+    private readonly GameState _state = new();
+    private readonly GameEngine _engine;
+    private System.Threading.Timer _gameTimer;
+    private bool _soundEnabled = true;
+
+    // Color palette matching JavaScript (from blockout_block_manager.js)
+    private readonly string[] LevelColors = new[]
+    {
+        "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7", "#DDA0DD", 
+        "#98D8C8", "#F7DC6F", "#BB8FCE", "#85C1E9", "#82E0AA", "#F8C471", 
+        "#F1948A", "#D7DBDD", "#AED6F1", "#A9DFBF"
+    };
+
+    public Game()
+    {
+        _engine = new GameEngine(_state);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("blockout.createScene");
+            await JS.InvokeVoidAsync("blockout.setKeyHandler", DotNetObjectReference.Create(this));
+            StartGame();
+        }
+    }
+
+    private void StartGame()
+    {
+        Console.WriteLine("Starting game...");
+        _state.Reset();
+        _state.NextBlock = Shape.Random();
+        _engine.SpawnBlock();
+        
+        _gameTimer?.Dispose();
+        _gameTimer = new System.Threading.Timer(GameTick, null, 1000, 1000);
+        
+        InvokeAsync(Render);
+    }
+
+    private async void GameTick(object state)
+    {
+        if (!_state.IsRunning) return;
+
+        await InvokeAsync(async () =>
+        {
+            if (_engine.CanMove(0, 0, 1))
+            {
+                _engine.Move(0, 0, 1);
+            }
+            else
+            {
+                // Block landed - place it permanently
+                _engine.PlaceBlock();
+                _state.BlocksPlaced++;
+                
+                // Play landing sound
+                await PlayLandSound();
+                
+                // Clear completed lines/layers
+                int cleared = _engine.ClearLines();
+                if (cleared > 0)
+                {
+                    _state.LinesCleared += cleared;
+                    _state.Score += cleared * 100;
+                    Console.WriteLine($"Cleared {cleared} lines! Score: {_state.Score}");
+                    
+                    // Play line clear sound
+                    await PlayLineClearSound(cleared);
+                }
+                
+                // Spawn next block
+                _engine.SpawnBlock();
+                
+                // Check game over
+                if (_engine.IsGameOver())
+                {
+                    _state.IsRunning = false;
+                    _gameTimer?.Dispose();
+                    Console.WriteLine("Game Over!");
+                    
+                    // Play game over sound
+                    await PlayGameOverSound();
+                }
+            }
+            
+            await Render();
+            StateHasChanged();
+        });
+    }
+
+    
+    [JSInvokable]
+    public async Task HandleKey(string key)
+    {
+        if (!_state.IsRunning) return;
+
+        // Batch operations to reduce renders
+        bool needsRender = false;
+        bool moved = false;
+        bool rotated = false;
+        
+        switch (key.ToLower())
+        {
+            case "arrowleft": 
+                if (_engine.CanMove(-1, 0, 0)) { 
+                    _engine.Move(-1, 0, 0); 
+                    moved = true; 
+                    needsRender = true; 
+                }
+                break;
+            case "arrowright": 
+                if (_engine.CanMove(1, 0, 0)) { 
+                    _engine.Move(1, 0, 0); 
+                    moved = true; 
+                    needsRender = true; 
+                }
+                break;
+            case "arrowup": 
+                if (_engine.CanMove(0, 1, 0)) { 
+                    _engine.Move(0, 1, 0); 
+                    moved = true; 
+                    needsRender = true; 
+                }
+                break;
+            case "arrowdown": 
+                if (_engine.CanMove(0, -1, 0)) { 
+                    _engine.Move(0, -1, 0); 
+                    moved = true; 
+                    needsRender = true; 
+                }
+                break;
+            case "q": 
+                var oldPosition1 = _state.Position;
+                _engine.RotateY(); 
+                if (_state.Position == oldPosition1) { 
+                    rotated = true; 
+                    needsRender = true; 
+                }
+                break;
+            case "w": 
+                var oldPosition2 = _state.Position;
+                _engine.RotateX(); 
+                if (_state.Position == oldPosition2) { 
+                    rotated = true; 
+                    needsRender = true; 
+                }
+                break;
+            case "e": 
+                var oldPosition3 = _state.Position;
+                _engine.RotateZ(); 
+                if (_state.Position == oldPosition3) { 
+                    rotated = true; 
+                    needsRender = true; 
+                }
+                break;
+            case " ": 
+                _engine.Drop(); 
+                moved = true; 
+                needsRender = true;
+                break;
+            case "r": 
+                RestartGame(); 
+                return;
+        }
+        
+        // Only render and play sounds if something actually changed
+        if (needsRender)
+        {
+            // Play sound without await to avoid blocking
+            if (moved)
+            {
+                _ = PlayMoveSound(); // Fire and forget
+            }
+            else if (rotated)
+            {
+                _ = PlayRotateSound(); // Fire and forget
+            }
+            
+            await Render();
+            // Only trigger state change if UI needs updating
+            StateHasChanged();
+        }
+    }
+
+    private void RestartGame()
+    {
+        Console.WriteLine("Restarting game...");
+        _gameTimer?.Dispose();
+        StartGame();
+    }
+
+    private async Task Render()
+    {
+        try
+        {
+            // Create flattened array with placed blocks (1) and current falling block (2)
+            var flatArray = new int[GameState.Width * GameState.Height * GameState.Depth];
+            
+            // First add all permanently placed blocks
+            for (int x = 0; x < GameState.Width; x++)
+            {
+                for (int y = 0; y < GameState.Height; y++)
+                {
+                    for (int z = 0; z < GameState.Depth; z++)
+                    {
+                        flatArray[x * GameState.Height * GameState.Depth + y * GameState.Depth + z] = _state.Grid[x, y, z];
+                    }
+                }
+            }
+            
+            // Then add current falling block as value 2
+            if (_state.CurrentBlock?.Cells != null)
+            {
+                foreach (var cell in _state.CurrentBlock.Cells)
+                {
+                    int gx = _state.Position.x + cell.x;
+                    int gy = _state.Position.y + cell.y;
+                    int gz = _state.Position.z + cell.z;
+                    if (gx >= 0 && gx < GameState.Width && gy >= 0 && gy < GameState.Height && gz >= 0 && gz < GameState.Depth)
+                    {
+                        flatArray[gx * GameState.Height * GameState.Depth + gy * GameState.Depth + gz] = 2;
+                    }
+                }
+            }
+            
+            await JS.InvokeVoidAsync("blockout.updateBlocks", flatArray, GameState.Width, GameState.Height, GameState.Depth);
+            
+            // Update next block preview - ensure we're sending an array
+            await UpdateNextBlockPreview();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Render error: {ex.Message}");
+        }
+    }
+
+    private async Task UpdateNextBlockPreview()
+    {
+        try
+        {
+            if (_state.NextBlock?.Cells != null && _state.NextBlock.Cells.Count > 0)
+            {
+                Console.WriteLine($"C# - Next block has {_state.NextBlock.Cells.Count} cells:");
+                
+                // Create a simple array of coordinate objects
+                var cellArray = new object[_state.NextBlock.Cells.Count];
+                for (int i = 0; i < _state.NextBlock.Cells.Count; i++)
+                {
+                    var cell = _state.NextBlock.Cells[i];
+                    cellArray[i] = new { x = cell.x, y = cell.y, z = cell.z };
+                    Console.WriteLine($"  C# - Cell {i}: ({cell.x}, {cell.y}, {cell.z})");
+                }
+                
+                Console.WriteLine($"C# - Sending array with {cellArray.Length} elements to JavaScript");
+                await JS.InvokeVoidAsync("blockout.updateNextBlock", (object)cellArray);
+            }
+            else
+            {
+                Console.WriteLine("C# - No next block cells, sending empty array");
+                await JS.InvokeVoidAsync("blockout.updateNextBlock", new object[0]);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"C# - Next block preview error: {ex.Message}");
+        }
+    }
+
+    private async Task ToggleFullscreen()
+    {
+        try 
+        {
+            await JS.InvokeVoidAsync("blockout.toggleFullscreen");
+            // Remove focus from the button after fullscreen toggle
+            await Task.Delay(100); // Small delay to allow fullscreen to complete
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Fullscreen toggle error: {ex.Message}");
+        }
+    }
+
+    private async Task ToggleSound()
+    {
+        try
+        {
+            _soundEnabled = await JS.InvokeAsync<bool>("BlockoutSounds.toggleSound");
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Sound toggle error: {ex.Message}");
+        }
+    }
+
+    // Sound helper methods
+    private async Task PlayMoveSound()
+    {
+        if (!_soundEnabled) return;
+        try
+        {
+            await JS.InvokeVoidAsync("BlockoutSounds.playMoveSound");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Move sound error: {ex.Message}");
+        }
+    }
+
+    private async Task PlayRotateSound()
+    {
+        if (!_soundEnabled) return;
+        try
+        {
+            await JS.InvokeVoidAsync("BlockoutSounds.playRotateSound");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Rotate sound error: {ex.Message}");
+        }
+    }
+
+    private async Task PlayLandSound()
+    {
+        if (!_soundEnabled) return;
+        try
+        {
+            await JS.InvokeVoidAsync("BlockoutSounds.playLandSound");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Land sound error: {ex.Message}");
+        }
+    }
+
+    private async Task PlayLineClearSound(int linesCleared)
+    {
+        if (!_soundEnabled) return;
+        try
+        {
+            await JS.InvokeVoidAsync("BlockoutSounds.playLineClearSound", linesCleared);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Line clear sound error: {ex.Message}");
+        }
+    }
+
+    private async Task PlayGameOverSound()
+    {
+        if (!_soundEnabled) return;
+        try
+        {
+            await JS.InvokeVoidAsync("BlockoutSounds.playGameOverSound");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Game over sound error: {ex.Message}");
+        }
+    }
+
+    // Helper methods for level progress bar
+    private int GetHighestReachedLevel()
+    {
+        // Find the highest Z level that has any blocks
+        for (int z = GameState.Depth - 1; z >= 0; z--)
+        {
+            for (int x = 0; x < GameState.Width; x++)
+            {
+                for (int y = 0; y < GameState.Height; y++)
+                {
+                    if (_state.Grid[x, y, z] > 0)
+                    {
+                        return z;
+                    }
+                }
+            }
+        }
+        return -1; // No blocks placed yet
+    }
+
+    private string GetLevelColorHex(int level)
+    {
+        // Match the JavaScript color calculation exactly
+        // JavaScript: const ratio = z / (depth - 1 || 1);
+        // JavaScript: const colorIndex = Math.floor(ratio * (levelColors.length - 1));
+        double ratio = level / (double)(GameState.Depth - 1);
+        int colorIndex = (int)Math.Floor(ratio * (LevelColors.Length - 1));
+        colorIndex = Math.Max(0, Math.Min(colorIndex, LevelColors.Length - 1));
+        return LevelColors[colorIndex];
+    }
+
+    public void Dispose()
+    {
+        _gameTimer?.Dispose();
+    }
+}
